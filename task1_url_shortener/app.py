@@ -59,14 +59,22 @@ def init_db() -> None:
 
 
 def is_valid_url(url: str) -> bool:
-    parsed = urlparse(url)
-    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+    if any(ch.isspace() or ord(ch) < 32 for ch in url):
+        return False
+    try:
+        parsed = urlparse(url)
+        _ = parsed.port  # Accessing port validates its range and syntax.
+        return parsed.scheme in ("http", "https") and bool(parsed.hostname)
+    except ValueError:
+        return False
 
 
 @app.route("/shorten", methods=["POST"])
 def shorten():
-    data = request.get_json(silent=True) or {}
-    long_url = (data.get("url") or "").strip()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("url"), str):
+        return jsonify(error="Expected a JSON object with a URL string"), 400
+    long_url = data["url"].strip()
 
     if not long_url:
         return jsonify(error="Field 'url' is required"), 400
