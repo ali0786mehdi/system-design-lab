@@ -8,6 +8,7 @@ Storage   : in-memory dictionary  { user_id: [timestamp1, timestamp2, ...] }
 User ID   : taken from the 'X-User-ID' header, ?user_id= query param,
             or falls back to the client IP address.
 """
+import math
 import threading
 import time
 
@@ -33,16 +34,15 @@ def get_user_id() -> str:
 
 def is_allowed(user_id: str):
     """Return (allowed: bool, retry_after_seconds: int, remaining: int)."""
-    now = time.time()
-    window_start = now - WINDOW_SECONDS
-
     with lock:
+        now = time.monotonic()
+        window_start = now - WINDOW_SECONDS
         # keep only the timestamps that are still inside the 60-second window
         timestamps = [t for t in request_log.get(user_id, []) if t > window_start]
 
         if len(timestamps) >= MAX_REQUESTS:
             request_log[user_id] = timestamps
-            retry_after = int(timestamps[0] + WINDOW_SECONDS - now) + 1
+            retry_after = max(1, math.ceil(timestamps[0] + WINDOW_SECONDS - now))
             return False, retry_after, 0
 
         timestamps.append(now)
