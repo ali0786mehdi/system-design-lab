@@ -50,6 +50,10 @@ Then in a fifth terminal:  `python test_lb.py`
 
 **How it works:** the balancer on port 8000 forwards each request to server `counter % 3` (1, 2, 3, 1, 2, 3...). If a server is down or times out, it tries the next one, so the client still gets a response. Note that browsers also request `/favicon.ico`, which uses up a turn in the rotation.
 
+## Run the regression tests
+
+From the repository root after installing the requirements, run `python -m unittest test_contracts`. The tests use a temporary SQLite database and a controlled clock. They check invalid URLs, redirect query strings, independent users and the exact 60-second boundary without waiting for a minute.
+
 ## Limitations
 
 These are deliberate simplifications, and each one points to the next thing to build:
