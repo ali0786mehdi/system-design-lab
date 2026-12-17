@@ -4,7 +4,7 @@ Three system design concepts built from scratch in Python with Flask: a **URL sh
 
 🎮 **Live simulation (no install needed): [https://sd-labb.netlify.app/](https://sd-labb.netlify.app/)**
 
-The simulation runs in your browser and uses the same logic as the Python code in this repo. Shorten links, spam the rate limiter, and switch servers off to see failover, then run the real versions below.
+The simulation runs in your browser and illustrates the three algorithms. Shorten links, spam the rate limiter, and switch servers off to see failover, then run the real versions below.
 
 ## What's inside
 
@@ -48,7 +48,7 @@ Stop Task 2 first (port 5001). Then, in four terminals inside `task3_load_balanc
 
 Then in a fifth terminal:  `python test_lb.py`
 
-**How it works:** the balancer on port 8000 forwards each request to server `counter % 3` (1, 2, 3, 1, 2, 3...). If a server is down or times out, it tries the next one, so the client still gets a response. Note that browsers also request `/favicon.ico`, which uses up a turn in the rotation.
+**How it works:** the balancer on port 8000 forwards each request to server `counter % 3` (1, 2, 3, 1, 2, 3...). GET and HEAD try the next backend after a connection failure or timeout. If all three attempts fail, the client receives 503. Writes get one attempt. A 502 after a timeout means the outcome is unknown. Check the operation before trying it again. Note that browsers also request `/favicon.ico`, which uses up a turn in the rotation.
 
 ## Run the regression tests
 

@@ -5,7 +5,7 @@ Listens on port 8000 and forwards every incoming request to the next
 backend server in a fixed cycle:  S1 -> S2 -> S3 -> S1 -> S2 -> ...
 
 Uses the `requests` library to forward the call to the chosen backend.
-Bonus: if a backend is down, the balancer skips to the next one.
+Only GET and HEAD can fail over to a different backend.
 """
 import itertools
 import threading
@@ -35,23 +35,29 @@ def next_start_index() -> int:
 def balance(path):
     start = next_start_index()
 
-    # try the chosen server first; if it is down, try the following ones in order
-    for attempt in range(len(BACKENDS)):
+    # A timed-out write may already have taken effect on the first backend.
+    can_retry = request.method in {"GET", "HEAD"}
+    for attempt in range(len(BACKENDS) if can_retry else 1):
         backend = BACKENDS[(start + attempt) % len(BACKENDS)]
         try:
             resp = requests.request(
                 method=request.method,
                 url=f"{backend}/{path}",
-                params=request.args,
+                params=request.query_string,
+                allow_redirects=False,
                 data=request.get_data(),
                 headers={k: v for k, v in request.headers if k.lower() != "host"},
                 timeout=3,
             )
             print(f"[LB] {request.method} /{path}  ->  {backend}  ({resp.status_code})", flush=True)
-            return Response(resp.content, status=resp.status_code,
-                            content_type=resp.headers.get("Content-Type"))
+            response = Response(resp.content, status=resp.status_code,
+                                content_type=resp.headers.get("Content-Type"))
+            if "Location" in resp.headers:
+                response.headers["Location"] = resp.headers["Location"]
+            return response
         except requests.exceptions.RequestException:
-            print(f"[LB] {backend} is DOWN, trying next server...", flush=True)
+            if not can_retry:
+                return Response("Backend response unavailable. Write outcome unknown.", status=502)
 
     return Response("503 Service Unavailable: all backend servers are down.", status=503)
 

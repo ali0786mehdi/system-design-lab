@@ -2,7 +2,10 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+
+import requests
+from task3_load_balancer import load_balancer as lb
 
 from task1_url_shortener import app as links
 from task2_rate_limiter import app as limits
@@ -49,3 +52,29 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(client.get("/data?user_id=b").status_code, 200)
         clock.return_value = 160
         self.assertEqual(client.get("/data?user_id=a").status_code, 200)
+
+
+class BalancerTests(unittest.TestCase):
+    @patch.object(lb.requests, "request")
+    def test_timeout_does_not_replay_writes(self, send):
+        send.side_effect = requests.exceptions.Timeout()
+        for method in ("POST", "PATCH", "PUT", "DELETE"):
+            with self.subTest(method=method):
+                send.reset_mock()
+                result = lb.app.test_client().open("/items", method=method)
+                self.assertEqual(result.status_code, 502)
+                send.assert_called_once()
+                self.assertFalse(send.call_args.kwargs["allow_redirects"])
+
+    @patch.object(lb.requests, "request")
+    def test_read_fails_over_and_preserves_redirect(self, send):
+        send.side_effect = [requests.exceptions.Timeout(),
+                            Mock(status_code=307, content=b"", headers={"Location": "/next"})]
+        result = lb.app.test_client().get("/items?tag=a&tag=b")
+        self.assertEqual(result.status_code, 307)
+        self.assertEqual(result.headers["Location"], "/next")
+        self.assertEqual(send.call_count, 2)
+        first, second = send.call_args_list
+        self.assertNotEqual(first.kwargs["url"], second.kwargs["url"])
+        self.assertEqual(second.kwargs["params"], b"tag=a&tag=b")
+        self.assertFalse(second.kwargs["allow_redirects"])
