@@ -37,6 +37,7 @@ class LinkTests(unittest.TestCase):
 
 
 class WindowTests(unittest.TestCase):
+    @patch.object(limits, "next_cleanup", 0.0)
     @patch.object(limits, "request_log", new_callable=dict)
     @patch.object(limits.time, "monotonic")
     def test_window_boundary_and_independent_users(self, clock, log):
@@ -52,6 +53,22 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(client.get("/data?user_id=b").status_code, 200)
         clock.return_value = 160
         self.assertEqual(client.get("/data?user_id=a").status_code, 200)
+
+
+    @patch.object(limits, "next_cleanup", 0.0)
+    @patch.object(limits, "request_log", new_callable=dict)
+    @patch.object(limits.time, "monotonic")
+    def test_idle_user_logs_are_purged_without_resetting_active_users(self, clock, log):
+        client = limits.app.test_client()
+        clock.return_value = 100
+        self.assertEqual(client.get("/data?user_id=idle").status_code, 200)
+        clock.return_value = 159
+        for _ in range(5):
+            self.assertEqual(client.get("/data?user_id=active").status_code, 200)
+        clock.return_value = 160
+        self.assertEqual(client.get("/data?user_id=new").status_code, 200)
+        self.assertNotIn("idle", log)
+        self.assertEqual(client.get("/data?user_id=active").status_code, 429)
 
 
 class BalancerTests(unittest.TestCase):

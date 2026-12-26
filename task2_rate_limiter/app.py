@@ -21,6 +21,7 @@ WINDOW_SECONDS = 60       # ... per this many seconds
 
 request_log: dict[str, list[float]] = {}   # user_id -> list of request timestamps
 lock = threading.Lock()                    # Flask can serve requests in parallel threads
+next_cleanup = 0.0                         # monotonic time of next stale-user sweep
 
 
 def get_user_id() -> str:
@@ -34,9 +35,21 @@ def get_user_id() -> str:
 
 def is_allowed(user_id: str):
     """Return (allowed: bool, retry_after_seconds: int, remaining: int)."""
+    global next_cleanup
     with lock:
         now = time.monotonic()
         window_start = now - WINDOW_SECONDS
+        # Sweep at most once per window, not on every request. Since each
+        # timestamp list is ordered, the newest timestamp is enough to tell
+        # whether the whole user's log has expired.
+        if now >= next_cleanup:
+            expired_users = [
+                uid for uid, entries in request_log.items()
+                if not entries or entries[-1] <= window_start
+            ]
+            for uid in expired_users:
+                del request_log[uid]
+            next_cleanup = now + WINDOW_SECONDS
         # keep only the timestamps that are still inside the 60-second window
         timestamps = [t for t in request_log.get(user_id, []) if t > window_start]
 
